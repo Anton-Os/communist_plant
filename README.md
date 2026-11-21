@@ -1,39 +1,141 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# communist_plant
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
-
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/guides/libraries/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
-
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
-
-## Features
-
-TODO: List what your package can do. Maybe include images, gifs, or videos.
-
-## Getting started
-
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
-
-## Usage
-
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
+Reusable Flutter building blocks for AI, sensors, notifications and storage. Import everything with:
 
 ```dart
-const like = 'sample';
+import 'package:communist_plant/communist_plant.dart';
 ```
 
-## Additional information
+| Module | Class | What it does | Platforms |
+|---|---|---|---|
+| `ai/chat.dart` | `Chat_Message`, `Chat_Backend` | Shared message type and interface every chat backend implements | all |
+| `ai/dialogue.dart` | `Dialogue_Service`, `Dialogue` | Fallback routing across backends; conversations with memory | all |
+| `ai/image_input.dart` | `Image_Input` | One image type for bytes, files, camera frames and `dart:ui` images | all but web |
+| `services/ollama_service.dart` | `Ollama_Service` | Ollama server chat, streaming, vision models | all |
+| `services/firebase_ai_service.dart` | `Firebase_AI_Service` | Gemini chat + image understanding, Imagen image generation | Firebase platforms |
+| `services/gemma_service.dart` | `Gemma_Service` | On-device Gemma 4 (offline after a ~2.5 GB download) | Android, iOS, desktop |
+| `services/smart_reply_service.dart` | `Smart_Reply_Service` | ML Kit canned replies, an instant offline last resort | Android, iOS |
+| `services/mlkit_vision.dart` | `ML_Vision` | On-device labels, objects, text (OCR), faces | Android, iOS |
+| `services/image_recognizer.dart` | `Image_Recognizer` | ML Kit + a vision model to caption images | Android, iOS |
+| `services/neural_tts.dart` | `Neural_TTS` | On-device neural text-to-speech | Android |
+| `notifications/notification_service.dart` | `Notification_Service` | Local notifications: now, once, daily, weekly, monthly, every N minutes | Android, iOS, macOS |
+| `sensors/camera_sensor.dart` | `Camera_Sensor` | Camera preview and frames | Android, iOS |
+| `storage/file_storage.dart` | `File_Storage` | JSON documents and record lists on disk | all but web |
+| `rem/circadian_tracker.dart` | `Circadian_Tracker` | Sunrise/sunset and date helpers | all |
 
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.
+## Conversations
+
+Every chat backend answers the same call, so they can be swapped or chained:
+
+```dart
+olm_service = Ollama_Service(baseUrl: 'http://10.0.0.92:11434', modelName: 'qwen3');
+fire_service = Firebase_AI_Service(); // after Firebase.initializeApp(...)
+smart_reply = Smart_Reply_Service();
+
+// Home server first, the cloud when it's unreachable, canned replies as a last resort.
+dialogue_service = Dialogue_Service([olm_service!, fire_service!, smart_reply!]);
+
+final String? answer = await dialogue_service!.reply(
+  [Chat_Message.user('What should I do today?')],
+  system: 'You are a cheerful companion. Answer in one sentence.',
+);
+
+// A conversation that remembers what was said (save it with File_Storage via toJson/fromJson):
+final chat = Dialogue(dialogue_service!, system: 'You are a ghost who remembers everything.');
+await chat.say('I had pizza for lunch.');
+await for (final chunk in chat.sayStream('What did I eat?')) stdout.write(chunk);
+```
+
+Backends never throw from `reply`: they return null, and `Dialogue_Service` moves on to the next one (also after `timeout`).
+Messages with `images` only go to backends whose `supportsImages` is true (Gemini, vision models on Ollama, Gemma with `supportImage: true`).
+
+`Gemma_Service` downloads its model on first use (`autoInstall: true`); show `downloadProgress` while it runs.
+flutter_gemma 1.x only runs models through an engine package, so `flutter_gemma_litertlm` is included and registered for `.litertlm` models.
+
+## Recognizing images
+
+```dart
+image_recognizer = Image_Recognizer(describer: fire_service); // or a Gemma/Ollama vision model, or a Dialogue_Service
+
+final frame = await camera_sensor!.fetchFrame();
+final result = await image_recognizer!.recognize(Image_Input.frame(frame!));
+print(result.caption);              // "A dog catching a frisbee in a park."
+print(result.analysis.labels);      // [Dog (94%), Grass (88%), ...]
+print(result.analysis.text);        // text found in the picture
+print(result.analysis.faces.length);
+```
+
+Without a describer (or offline), the caption is built from ML Kit's on-device findings.
+`ML_Vision` can also be used alone: `labelImage`, `detectObjects`, `readText`, `detectFaces`, `analyze`.
+
+## Notifications
+
+```dart
+notification_service = Notification_Service(onTap: (payload) => print('opened from $payload'));
+await notification_service!.requestPermission();
+
+await notification_service!.show('Hello', 'Shown right now');
+await notification_service!.scheduleAt(DateTime.now().add(const Duration(hours: 1)), 'Later', 'One hour on');
+final int id = await notification_service!.scheduleDaily(9, 0, 'Good morning', 'Your companions miss you');
+await notification_service!.scheduleWeekly(DateTime.friday, 17, 30, 'Weekend!', 'Time to play');
+await notification_service!.repeatEvery(const Duration(hours: 2), 'Stretch', 'Take a short break');
+await notification_service!.cancel(id);
+```
+
+Scheduled notifications are kept by the OS, so they fire when the app is closed. These are local notifications;
+messages sent from a server would need Firebase Cloud Messaging.
+
+## App setup
+
+**Android** (`android/app/build.gradle.kts`): minSdk 26 (ML Kit), compileSdk 36 or higher, and core library desugaring
+(required by flutter_local_notifications):
+
+```kotlin
+android {
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+```
+
+`AndroidManifest.xml`, inside `<manifest>`:
+
+```xml
+<uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+<!-- optional, for notifications at the exact minute: <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/> -->
+```
+
+and inside `<application>`:
+
+```xml
+<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+<receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+    <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+        <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+        <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+    </intent-filter>
+</receiver>
+```
+
+An Ollama server on the local network over plain HTTP also needs `android:usesCleartextTraffic="true"` on `<application>` (or a network security config).
+
+**iOS**: set `UNUserNotificationCenter.current().delegate` in the AppDelegate to show notifications while the app is open
+(see the flutter_local_notifications README), and add `NSCameraUsageDescription` for the camera.
+
+**Firebase**: call `Firebase.initializeApp(options: ...)` in the app before creating `Firebase_AI_Service`.
+
+**Secrets**: pass Hugging Face tokens and API keys in from configuration (for example `--dart-define`), never as constants in source.
+
+## Tests
+
+`flutter test` runs the offline tests. The Ollama test runs against a real server:
+`flutter test test/service_network_test.dart --dart-define=OLLAMA_URL=http://10.0.0.92:11434`.

@@ -40,8 +40,19 @@ dependencies:
   # rive: ^0.14.11
   ollama_dart: ^4.0.1
   # flutter_onnxruntime: ^1.8.3
-  # flutter_gemma: ^1.0.0
+  flutter_gemma: ^1.0.0 # on-device LLM (Gemma_Service)
+  flutter_gemma_litertlm: ^1.0.0 # LiteRT-LM engine for .litertlm models, required by flutter_gemma 1.x
   neural_tts: ^0.4.0 # for text-to-speech
+  # ML Kit (on-device vision + smart reply), the individual packages instead of the google_ml_kit bundle
+  google_mlkit_image_labeling: ^0.16.1
+  google_mlkit_object_detection: ^0.17.1
+  google_mlkit_text_recognition: ^0.17.1
+  google_mlkit_face_detection: ^0.15.1
+  google_mlkit_smart_reply: ^0.15.1
+  # Notifications (22.x matches AGP 8.11; 23.x needs AGP 9.1.1 and compileSdk 37)
+  flutter_local_notifications: ^22.3.3
+  flutter_timezone: ^5.1.1
+  timezone: ">=0.9.4 <1.0.0"
   # tflite_flutter: ^0.12.1
 
 dev_dependencies:

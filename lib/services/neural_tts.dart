@@ -4,6 +4,9 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:neural_tts/neural_tts.dart';
 
+// so apps can pick an engine/voice without depending on neural_tts themselves
+export 'package:neural_tts/neural_tts.dart' show EngineId, Voice;
+
 /// Text-to-speech service built on the on-device `neural_tts` engines.
 ///
 /// Engines: [EngineId.system] (built-in OS voices, no download),
