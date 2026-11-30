@@ -1,6 +1,6 @@
 name: communist_plant
 description: "A project containing everything for AI, sensors (such as camera), and persistent storage features"
-version: 0.1.0
+version: 0.2.0
 homepage:
 
 environment:
@@ -14,7 +14,8 @@ dependencies:
   # screen_time: ^0.10.3
   speech_to_text: ^7.3.0
   # photogrammetry: ^0.0.4
-  sensors_plus: ^7.1.1
+  sensors_plus: ^7.1.1 # accelerometer / magnetometer for Orientation_Sensor (7.x declares AGP >= 8.12.1)
+  record: ^6.2.1 # microphone PCM streaming for Microphone_Sensor (7.x needs AGP 9, the apps are on AGP 8)
   geolocator: ^9.0.0 # location for sunrise/sunset in circadian_tracker (9.x matches the version other plugins already pull in)
   native_camera_view: ^0.0.17+1
   # audio_io: ^0.3.2 # new api

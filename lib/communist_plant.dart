@@ -5,6 +5,8 @@ import 'package:communist_plant/rem/circadian_tracker.dart';
 import 'package:communist_plant/rem/habit_tracker.dart';
 import 'package:communist_plant/rem/screen_size.dart';
 import 'package:communist_plant/sensors/camera_sensor.dart';
+import 'package:communist_plant/sensors/microphone_sensor.dart';
+import 'package:communist_plant/sensors/orientation_sensor.dart';
 import 'package:communist_plant/services/firebase_ai_service.dart';
 import 'package:communist_plant/services/gemma_service.dart';
 import 'package:communist_plant/services/vision/image_recognizer.dart';
@@ -32,6 +34,8 @@ export 'package:communist_plant/rem/sleep_schedule.dart';
 export 'package:communist_plant/rem/habit_tracker.dart';
 export 'package:communist_plant/rem/screen_size.dart';
 export 'package:communist_plant/sensors/camera_sensor.dart';
+export 'package:communist_plant/sensors/microphone_sensor.dart';
+export 'package:communist_plant/sensors/orientation_sensor.dart';
 export 'package:communist_plant/services/firebase_ai_service.dart';
 export 'package:communist_plant/services/gemma_service.dart';
 export 'package:communist_plant/services/vision/image_recognizer.dart';
@@ -77,6 +81,8 @@ Notes_Store? notes = null; // notes, journal, mood check-ins
 // ------------ Sensors Section ------------ //
 
 Camera_Sensor? camera_sensor = null;
+Orientation_Sensor? orientation_sensor = null; // pitch / roll / posture / shakes (accelerometer), optional compass
+Microphone_Sensor? microphone_sensor = null; // live 16-bit PCM audio stream, levels, voice activity
 
 // ------------ Remaining Section ------------ //
 

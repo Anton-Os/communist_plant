@@ -20,6 +20,8 @@ import 'package:communist_plant/communist_plant.dart';
 | `services/neural_tts.dart` | `Neural_TTS` | On-device neural text-to-speech | Android |
 | `notifications/notification_service.dart` | `Notification_Service` | Local notifications: now, once, daily, weekly, monthly, every N minutes | Android, iOS, macOS |
 | `sensors/camera_sensor.dart` | `Camera_Sensor` | Camera preview and frames | Android, iOS |
+| `sensors/orientation_sensor.dart` | `Orientation_Sensor` | Pitch, roll, tilt, posture, g-force, shakes, optional compass heading | Android, iOS, web |
+| `sensors/microphone_sensor.dart` | `Microphone_Sensor` | Live 16-bit PCM audio stream, dBFS levels, voice activity, WAV clips | Android, iOS, macOS, Windows, Linux, web |
 | `storage/file_storage.dart` | `File_Storage` | JSON documents and record lists on disk | all but web |
 | `rem/circadian_tracker.dart` | `Circadian_Tracker` | Sunrise/sunset, date helpers, the user's rest phases (wake/sleep) | all |
 | `rem/sleep_schedule.dart` | `Sleep_Schedule`, `Clock_Time`, `Rest_Phase` | Wake/bed times, phases of the user's day, schedule learned from activity | all |
@@ -122,6 +124,32 @@ print(seen.best);       // "healthy_food"
 print(seen.isSmiling);  // from ML Kit face classification
 ```
 
+## Orientation and the microphone
+
+```dart
+orientation_sensor = Orientation_Sensor(useCompass: true); // samplingPeriod: SensorInterval.gameInterval for faster updates
+final sub = orientation_sensor!.readings.listen((r) {
+  print('${r.posture.name}: pitch ${r.pitch}, roll ${r.roll}, heading ${r.heading}');
+});
+orientation_sensor!.shakes.listen((_) => print('shaken!'));
+final Orientation_Reading? now = await orientation_sensor!.read(); // a single reading
+await sub.cancel(); // sensors stop when nothing is listening
+
+microphone_sensor = Microphone_Sensor(sampleRate: 16000, noiseSuppress: true);
+if (await microphone_sensor!.start()) {
+  microphone_sensor!.audioStream.listen((Audio_Chunk chunk) => sendToSpeechModel(chunk.bytes)); // 16-bit LE PCM
+  microphone_sensor!.levels.listen((dbfs) => meter.value = dbfs);
+  microphone_sensor!.voiceActivity.listen((talking) => print(talking ? 'listening...' : 'quiet'));
+}
+await microphone_sensor!.stop();
+final Audio_Clip? clip = await microphone_sensor!.recordFor(const Duration(seconds: 5));
+await File(path).writeAsBytes(clip!.toWav());
+```
+
+Only one thing can use the microphone at a time, so stop `Microphone_Sensor` before `speech_to_text` listens (and the
+other way round). The shake detector, voice-activity detector, PCM/WAV helpers and orientation math (`Orientation_Sensor.compute`,
+`headingOf`, `postureOf`) are pure Dart and unit-tested.
+
 ## Notifications
 
 ```dart
@@ -183,7 +211,14 @@ and inside `<application>`:
 An Ollama server on the local network over plain HTTP also needs `android:usesCleartextTraffic="true"` on `<application>` (or a network security config).
 
 **iOS**: set `UNUserNotificationCenter.current().delegate` in the AppDelegate to show notifications while the app is open
-(see the flutter_local_notifications README), and add `NSCameraUsageDescription` for the camera.
+(see the flutter_local_notifications README), and add `NSCameraUsageDescription` for the camera, `NSMicrophoneUsageDescription`
+for the microphone and `NSMotionUsageDescription` for orientation (sensors_plus crashes on iOS without it).
+
+**Microphone on Android**: `<uses-permission android:name="android.permission.RECORD_AUDIO"/>` in `AndroidManifest.xml`.
+**Microphone on macOS**: the `com.apple.security.device.audio-input` entitlement.
+
+**Android build**: sensors_plus 7.x declares Android Gradle Plugin 8.12.1+ (Gradle 8.13+, Kotlin 2.2.0). `record` is kept on
+6.x because 7.x requires AGP 9.
 
 **Firebase**: call `Firebase.initializeApp(options: ...)` in the app before creating `Firebase_AI_Service`.
 
