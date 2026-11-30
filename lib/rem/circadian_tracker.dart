@@ -3,6 +3,9 @@ import 'dart:math' as math;
 
 import 'package:geolocator/geolocator.dart';
 
+import 'package:communist_plant/rem/sleep_schedule.dart';
+export 'package:communist_plant/rem/sleep_schedule.dart'; // Rest_Phase, Sleep_Schedule and Clock_Time come with the tracker
+
 /// Where the sun is relative to the horizon.
 enum Sun_Phase {
   day,                  // sun above the horizon
@@ -48,12 +51,14 @@ class Sun_Times {
 
 /// A snapshot emitted by [Circadian_Tracker.states].
 class Circadian_State {
-  Circadian_State({ required this.time, required this.sunElevation, required this.phase, required this.isSunDown });
+  Circadian_State({ required this.time, required this.sunElevation, required this.phase, required this.isSunDown, this.restPhase = Rest_Phase.awake });
 
   final DateTime time;
   final double sunElevation; // degrees above (+) or below (-) the horizon
   final Sun_Phase phase;
   final bool isSunDown;
+  /// Where the user is in their day (see [Circadian_Tracker.restPhase]).
+  final Rest_Phase restPhase;
 }
 
 /// Tracks date/time information and the sun's position for the device's location.
@@ -62,6 +67,10 @@ class Circadian_State {
 /// between ±72° latitude) and runs offline; only the location comes from the OS.
 /// Call [updateLocation] (or [setLocation] manually) before asking about the sun,
 /// or use [checkSunDown], which fetches the location when needed.
+///
+/// It also follows the *user's* day: set [sleepSchedule] (or let [effectiveSchedule] derive one from sunrise and
+/// sunset, or from [activity] recorded with [recordActivity]) and listen to [onRestPhaseChanged] to wake
+/// companions up in the morning and put them to bed at night. Rest phases work without a location.
 ///
 /// Location needs ACCESS_COARSE_LOCATION (Android) / NSLocationWhenInUseUsageDescription (iOS).
 class Circadian_Tracker {
@@ -211,6 +220,54 @@ class Circadian_Tracker {
     return null;
   }
 
+  // ------------ The User's Day ------------ //
+
+  /// The schedule rest phases follow: [sleepSchedule] when set, else one learned from [activity]
+  /// (at least 3 days of it), else one derived from the sun, else [Sleep_Schedule.fallback].
+  Sleep_Schedule get effectiveSchedule => sleepSchedule ?? Sleep_Schedule.estimateFromActivity(activity) ?? sunSchedule() ?? Sleep_Schedule.fallback;
+
+  /// A schedule from the sun: up around sunrise (kept between 6:00 and 9:00) and to bed about
+  /// four hours after sunset (kept between 21:30 and 00:00). Null without a location.
+  Sleep_Schedule? sunSchedule([ DateTime? date ]) {
+    final Sun_Times? sun = getSunTimes(date);
+    if (sun == null || sun.sunrise == null || sun.sunset == null) return null;
+    int clampMinutes(int m, int lo, int hi) => m < lo ? lo : (m > hi ? hi : m);
+    int roundTo15(int m) => ((m + 7) ~/ 15) * 15;
+    final int wake = clampMinutes(roundTo15(sun.sunrise!.hour * 60 + sun.sunrise!.minute), 6 * 60, 9 * 60);
+    final DateTime bedAt = sun.sunset!.add(const Duration(hours: 4));
+    int bed = bedAt.hour * 60 + bedAt.minute;
+    if (bed < 12 * 60) bed += Clock_Time.minutesPerDay; // after midnight
+    bed = clampMinutes(roundTo15(bed), 21 * 60 + 30, 24 * 60);
+    return Sleep_Schedule(wake: Clock_Time.fromMinutes(wake), bed: Clock_Time.fromMinutes(bed));
+  }
+
+  /// Where the user is in their day at [at] (default now).
+  Rest_Phase restPhase([ DateTime? at ]) => effectiveSchedule.restPhaseAt(at ?? DateTime.now());
+
+  /// False between bedtime and wake time.
+  bool isUserAwake([ DateTime? at ]) => restPhase(at) != Rest_Phase.asleep;
+
+  DateTime nextWake([ DateTime? from ]) => effectiveSchedule.nextWake(from ?? DateTime.now());
+  DateTime nextBedtime([ DateTime? from ]) => effectiveSchedule.nextBed(from ?? DateTime.now());
+
+  /// Notes that the user was active (opened the app, sent a message...). Feeds the learned schedule.
+  /// Keeps the most recent [maxActivity] moments; save [activity] yourself to keep it across launches.
+  void recordActivity([ DateTime? at ]) {
+    final DateTime t = at ?? DateTime.now();
+    if (activity.isNotEmpty && t.difference(activity.last).abs() < const Duration(minutes: 5)) return; // one per 5 minutes is plenty
+    activity.add(t);
+    if (activity.length > maxActivity) activity.removeRange(0, activity.length - maxActivity);
+  }
+
+  /// Re-checks the rest phase right away (call after changing [sleepSchedule]).
+  void refreshRestPhase() => _checkRestPhase(DateTime.now());
+
+  void _checkRestPhase(DateTime t) {
+    final Rest_Phase phase = restPhase(t);
+    if (_lastRestPhase != null && _lastRestPhase != phase) onRestPhaseChanged?.call(phase);
+    _lastRestPhase = phase;
+  }
+
   // ------------ Tracking ------------ //
 
   /// Emits a [Circadian_State] on every tick while tracking.
@@ -240,6 +297,7 @@ class Circadian_Tracker {
 
   void _tick() {
     final DateTime t = DateTime.now();
+    _checkRestPhase(t); // works without a location
     final DateTime? updated = locationUpdatedAt;
     if (_locationRefresh != null && updated != null && t.difference(updated) >= _locationRefresh!) {
       locationUpdatedAt = t; // avoid stacking requests while one is in flight
@@ -258,7 +316,7 @@ class Circadian_Tracker {
     _lastPhase = phase;
 
     if (!_states.isClosed) {
-      _states.add(Circadian_State(time: t, sunElevation: elevation, phase: phase, isSunDown: down));
+      _states.add(Circadian_State(time: t, sunElevation: elevation, phase: phase, isSunDown: down, restPhase: restPhase(t)));
     }
   }
 
@@ -357,6 +415,15 @@ class Circadian_Tracker {
 
   void Function(bool isSunDown)? onSunDownChanged;
   void Function(Sun_Phase phase)? onPhaseChanged;
+  /// Called when the user's [Rest_Phase] changes (checked on every tick while tracking).
+  void Function(Rest_Phase phase)? onRestPhaseChanged;
+
+  /// The user's own schedule (from settings or onboarding). Null: see [effectiveSchedule].
+  Sleep_Schedule? sleepSchedule;
+  /// Moments the user was active, oldest first (see [recordActivity]).
+  final List<DateTime> activity = <DateTime>[];
+  static const int maxActivity = 400;
+  Rest_Phase? _lastRestPhase = null;
 
   final StreamController<Circadian_State> _states = StreamController<Circadian_State>.broadcast();
   Timer? _timer = null;

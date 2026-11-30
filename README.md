@@ -21,7 +21,17 @@ import 'package:communist_plant/communist_plant.dart';
 | `notifications/notification_service.dart` | `Notification_Service` | Local notifications: now, once, daily, weekly, monthly, every N minutes | Android, iOS, macOS |
 | `sensors/camera_sensor.dart` | `Camera_Sensor` | Camera preview and frames | Android, iOS |
 | `storage/file_storage.dart` | `File_Storage` | JSON documents and record lists on disk | all but web |
-| `rem/circadian_tracker.dart` | `Circadian_Tracker` | Sunrise/sunset and date helpers | all |
+| `rem/circadian_tracker.dart` | `Circadian_Tracker` | Sunrise/sunset, date helpers, the user's rest phases (wake/sleep) | all |
+| `rem/sleep_schedule.dart` | `Sleep_Schedule`, `Clock_Time`, `Rest_Phase` | Wake/bed times, phases of the user's day, schedule learned from activity | all |
+| `rem/habit_tracker.dart` | `Habit_Tracker`, `Habit` | Habits and one-off reminders with check-ins, streaks and OS notifications | all but web |
+| `storage/preference_store.dart` | `Preference_Store` | Typed user preferences/settings in one JSON file | all but web |
+| `storage/memory_store.dart` | `Memory_Store` | Facts learned about the user, keyword recall, prompt summaries | all but web |
+| `storage/notes_store.dart` | `Notes_Store`, `Note` | Notes, journal, mood check-ins and to-dos with #tags and search | all but web |
+| `services/text/intent_parser.dart` | `Intent_Parser` | Offline "note: ...", "remind me to ... at 7pm every weekday", "quiz me on ...", "any news about ..." | all |
+| `services/text/safety_screen.dart` | `Safety_Screen` | Conservative distress/crisis keyword screen and crisis-line text | all |
+| `services/text/text_search.dart` | `Text_Search` | Keyword scoring and ranking used by the stores | all |
+| `services/news_service.dart` | `News_Service` | Headlines from public RSS/Atom feeds, by topic, cached | all |
+| `services/vision/object_spotter.dart` | `Object_Spotter` | Everyday concepts (toothbrush, healthy food, workspace, smile...) in camera frames | Android, iOS |
 
 ## Conversations
 
@@ -67,6 +77,50 @@ print(result.analysis.faces.length);
 
 Without a describer (or offline), the caption is built from ML Kit's on-device findings.
 `ML_Vision` can also be used alone: `labelImage`, `detectObjects`, `readText`, `detectFaces`, `analyze`.
+
+## The user's day, habits and memory
+
+```dart
+file_storage = File_Storage(folderName: 'my_app');
+preferences = Preference_Store(file_storage!)..load();
+memory = Memory_Store(file_storage!)..load();
+notes = Notes_Store(file_storage!)..load();
+habits = Habit_Tracker(file_storage!, notifications: notification_service,
+    reminderText: (h) => (title: 'Ghost says...', body: 'Time to ${h.name.toLowerCase()}'))..load();
+
+// Companions follow the user's day: asleep at night, waking up in the morning, winding down before bed.
+circadian = Circadian_Tracker()
+  ..sleepSchedule = Sleep_Schedule(wake: Clock_Time(7, 30), bed: Clock_Time(23), weekendWake: Clock_Time(9))
+  ..onRestPhaseChanged = (Rest_Phase phase) => print('now $phase');
+await circadian!.startTracking(requestPermission: false); // no location needed for rest phases
+circadian!.recordActivity(); // call when the user is active; without a schedule one is learned after ~3 days
+
+// Plain-language requests, no model needed:
+final Reminder_Intent? r = Intent_Parser.parseReminder('remind me to stretch every weekday at 3pm');
+if (r != null) await habits!.add(r.task, days: r.days, remindAt: r.time);
+final String? text = Intent_Parser.parseNote('note: the wifi password is on the router');
+if (text != null) await notes!.add(text);
+
+// Before a persona answers anything personal:
+final Safety_Check check = Safety_Screen.check(userMessage);
+if (check.isCrisis) show(Safety_Screen.crisisMessage(countryCode: 'US'));
+
+// What's relevant to tell a model about the user:
+final String context = memory!.summary(query: userMessage);
+```
+
+`Safety_Screen` is a conservative keyword screen, not a classifier: use it to change behavior (supportive tone, crisis
+resources, keep teasing personas out of it), never as the only safeguard, and keep `crisisLine` numbers current.
+
+## Spotting things on camera
+
+```dart
+object_spotter = Object_Spotter(recognizer: image_recognizer);
+final Spot_Result seen = await object_spotter!.spot(Image_Input.frame(frame!));
+if (seen.matches('toothbrush')) await habits!.checkIn(brushTeeth);
+print(seen.best);       // "healthy_food"
+print(seen.isSmiling);  // from ML Kit face classification
+```
 
 ## Notifications
 
