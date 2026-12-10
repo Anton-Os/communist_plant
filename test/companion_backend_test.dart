@@ -220,34 +220,35 @@ void main() {
     expect(ranked.first, 'French homework due Friday');
   });
 
-  group('News_Service', () {
+  group('Web_Search_Service feeds', () {
     test('parses RSS', () {
       const String rss = '''<?xml version="1.0"?><rss><channel><title>Feed</title>
         <item><title><![CDATA[Rocket lands &amp; returns]]></title><link>https://example.com/a</link>
           <description>&lt;p&gt;It worked.&lt;/p&gt;</description><pubDate>Mon, 30 Nov 2026 14:05:00 GMT</pubDate></item>
         <item><title>Second</title><link>https://example.com/b</link></item>
       </channel></rss>''';
-      final List<News_Item> items = News_Service.parseFeed(rss, source: 'Test');
+      final List<Web_Result> items = Web_Search_Service.parseFeed(rss, source: 'Test');
       expect(items.length, 2);
       expect(items.first.title, 'Rocket lands & returns');
-      expect(items.first.summary, 'It worked.');
-      expect(items.first.link, 'https://example.com/a');
+      expect(items.first.snippet, 'It worked.');
+      expect(items.first.url, 'https://example.com/a');
       expect(items.first.published?.toUtc(), DateTime.utc(2026, 11, 30, 14, 5));
       expect(items.first.source, 'Test');
+      expect(items.first.kind, Web_Result_Kind.news);
     });
 
     test('parses Atom', () {
       const String atom = '''<feed xmlns="http://www.w3.org/2005/Atom">
         <entry><title>Atom story</title><link href="https://example.com/atom"/><summary>Short</summary><updated>2026-11-30T10:00:00Z</updated></entry>
       </feed>''';
-      final News_Item item = News_Service.parseFeed(atom).single;
-      expect(item.link, 'https://example.com/atom');
+      final Web_Result item = Web_Search_Service.parseFeed(atom).single;
+      expect(item.url, 'https://example.com/atom');
       expect(item.published?.toUtc(), DateTime.utc(2026, 11, 30, 10));
     });
 
     test('reads RFC-822 dates with offsets', () {
-      expect(News_Service.parseDate('Tue, 01 Dec 2026 09:00:00 -0500')?.toUtc(), DateTime.utc(2026, 12, 1, 14));
-      expect(News_Service.parseDate('not a date'), isNull);
+      expect(Web_Search_Service.parseDate('Tue, 01 Dec 2026 09:00:00 -0500')?.toUtc(), DateTime.utc(2026, 12, 1, 14));
+      expect(Web_Search_Service.parseDate('not a date'), isNull);
     });
   });
 

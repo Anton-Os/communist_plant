@@ -1,6 +1,7 @@
 import 'package:communist_plant/services/text/dialogue.dart';
 import 'package:communist_plant/services/notification_service.dart';
-import 'package:communist_plant/services/news_service.dart';
+import 'package:communist_plant/services/web_search_service.dart';
+import 'package:communist_plant/services/banter_service.dart';
 import 'package:communist_plant/rem/circadian_tracker.dart';
 import 'package:communist_plant/rem/habit_tracker.dart';
 import 'package:communist_plant/rem/screen_size.dart';
@@ -19,6 +20,9 @@ import 'package:communist_plant/storage/file_storage.dart';
 import 'package:communist_plant/storage/memory_store.dart';
 import 'package:communist_plant/storage/notes_store.dart';
 import 'package:communist_plant/storage/preference_store.dart';
+import 'package:communist_plant/services/multiplayer/lobby_beacon.dart';
+import 'package:communist_plant/services/multiplayer/multiplayer_client.dart';
+import 'package:communist_plant/services/multiplayer/multiplayer_server.dart';
 
 // One import for everything: `import 'package:communist_plant/communist_plant.dart';`
 export 'package:communist_plant/services/text/chat.dart';
@@ -28,7 +32,9 @@ export 'package:communist_plant/services/text/safety_screen.dart';
 export 'package:communist_plant/services/text/text_search.dart';
 export 'package:communist_plant/services/vision/image_input.dart';
 export 'package:communist_plant/services/notification_service.dart';
-export 'package:communist_plant/services/news_service.dart';
+export 'package:communist_plant/services/web_search_service.dart';
+export 'package:communist_plant/services/banter_service.dart';
+export 'package:communist_plant/services/text/rich_text_format.dart';
 export 'package:communist_plant/rem/circadian_tracker.dart';
 export 'package:communist_plant/rem/sleep_schedule.dart';
 export 'package:communist_plant/rem/habit_tracker.dart';
@@ -48,6 +54,10 @@ export 'package:communist_plant/storage/file_storage.dart';
 export 'package:communist_plant/storage/memory_store.dart';
 export 'package:communist_plant/storage/notes_store.dart';
 export 'package:communist_plant/storage/preference_store.dart';
+export 'package:communist_plant/services/multiplayer/multiplayer_protocol.dart';
+export 'package:communist_plant/services/multiplayer/multiplayer_client.dart';
+export 'package:communist_plant/services/multiplayer/multiplayer_server.dart';
+export 'package:communist_plant/services/multiplayer/lobby_beacon.dart';
 
 // Shared instances: the app creates the ones it needs at startup (all optional).
 
@@ -59,7 +69,8 @@ Gemma_Service? gemma_service = null;
 Smart_Reply_Service? smart_reply = null;
 Dialogue_Service? dialogue_service = null; // routes chat through the backends above, in order
 Neural_TTS? tts_service = null;
-News_Service? news_service = null;
+Web_Search_Service? websearch_service = null; // looks things up online and answers from what it finds
+Banter_Service? banter_service = null; // agents chatting with each other through one model, until paused
 
 // ------------ Vision Section ------------ //
 
@@ -83,6 +94,12 @@ Notes_Store? notes = null; // notes, journal, mood check-ins
 Camera_Sensor? camera_sensor = null;
 Orientation_Sensor? orientation_sensor = null; // pitch / roll / posture / shakes (accelerometer), optional compass
 Microphone_Sensor? microphone_sensor = null; // live 16-bit PCM audio stream, levels, voice activity
+
+// ------------ Multiplayer Section ------------ //
+
+Multiplayer_Client? multiplayer_client = null; // the session (lobby) this device is in
+Multiplayer_Server? multiplayer_server = null; // set while this device hosts a lobby for friends on the same Wi-Fi
+Lobby_Beacon? lobby_beacon = null; // announces / finds lobbies on the local network
 
 // ------------ Remaining Section ------------ //
 

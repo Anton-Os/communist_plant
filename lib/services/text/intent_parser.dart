@@ -31,7 +31,7 @@ class Reminder_Intent {
 }
 
 /// Recognizes a few everyday requests in plain text, offline and instantly, so an app can act on them
-/// (save a note, set a reminder, search notes, start a quiz, fetch news) before or instead of asking a model.
+/// (save a note, set a reminder, search notes, start a quiz, fetch news, look something up online) before or instead of asking a model.
 /// Every method returns null when the text isn't that kind of request.
 class Intent_Parser {
   // ------------ Notes ------------ //
@@ -199,5 +199,40 @@ class Intent_Parser {
     final Match? m = _news.firstMatch(text);
     if (m == null) return null;
     return (m.group(1) ?? '').replaceAll(RegExp(r'[?.!]+$'), '').trim();
+  }
+
+  // ------------ Web lookups ------------ //
+
+  static final RegExp _search = RegExp(
+    r"\b(?:look\s+(?:it\s+|that\s+|this\s+)?up(?:\s+online)?|search\s+(?:the\s+)?(?:web|internet|online)(?:\s+for)?|search\s+for|find\s+out\s+online|check\s+online(?:\s+for)?)\b(?!\s+(?:in\s+)?(?:my\s+)?notes?\b)[\s:,]*(.*)$",
+    caseSensitive: false, dotAll: true);
+  static final RegExp _google = RegExp(r"^\s*(?:(?:hey|ok|okay|please|can\s+you|could\s+you|would\s+you)[\s,]+)*google\s+(.+)$", caseSensitive: false, dotAll: true);
+  static final RegExp _latest = RegExp(r"\bwhat'?s\s+(?:the\s+)?latest\s+(?:on|with|about|in)\s+(.+)$", caseSensitive: false, dotAll: true);
+
+  /// "look up the tallest building in Chicago" → "the tallest building in Chicago"; "google cheap flights" →
+  /// "cheap flights"; "what's the latest on the Mars rover?" → "the Mars rover"; "look it up" → "" (look up what
+  /// was just asked). Null when [text] isn't asking to look something up online ("search my notes" is [parseRecall]'s).
+  static String? parseSearchQuery(String text) {
+    final Match? m = _google.firstMatch(text) ?? _latest.firstMatch(text) ?? _search.firstMatch(text);
+    if (m == null) return null;
+    String q = (m.group(1) ?? '').trim();
+    q = q.replaceFirst(RegExp(r"^(?:up|for|about|on)\s+", caseSensitive: false), '');
+    q = q.replaceFirst(RegExp(r"[\s,]*(?:for\s+me|online|on\s+the\s+(?:web|internet)|please)[\s?.!]*$", caseSensitive: false), '');
+    return q.replaceAll(RegExp(r'[?.!]+$'), '').trim();
+  }
+
+  static final RegExp _questionStart = RegExp(r"^\s*(?:who|what|when|where|which|how|is|are|was|were|did|does|do|will|has|have|can)\b", caseSensitive: false);
+  static final RegExp _timely = RegExp(
+    r"\b(?:today|tonight|yesterday|this\s+(?:week|weekend|month|year|season|morning|evening)|last\s+night|right\s+now|currently|current|latest|recent(?:ly)?|newest|upcoming|next\s+(?:game|match|election|episode|launch)|score|won|winner|weather|forecast|prices?|stock|released?|election|elected|president|ceo|prime\s+minister|20[2-3]\d)\b",
+    caseSensitive: false);
+  static final RegExp _personal = RegExp(r"\b(?:i|i'm|i've|me|my|mine|we|our|us)\b", caseSensitive: false);
+
+  /// A question about the world as it is now ("who won the game last night?", "what's the weather today?"),
+  /// which a model can't answer from memory: worth a web lookup. Questions about the user themselves don't count.
+  static bool isTimelyQuestion(String text) {
+    final String t = text.trim();
+    if (t.isEmpty || _personal.hasMatch(t)) return false;
+    final bool question = t.endsWith('?') || _questionStart.hasMatch(t);
+    return question && _timely.hasMatch(t);
   }
 }

@@ -24,7 +24,7 @@ class Gemma_Service extends Chat_Backend {
     this.temperature = 0.8,
     this.autoInstall = true,
   }) {
-    _initFuture = init();
+    init();
   }
 
   static const String defaultModelUrl =
@@ -33,7 +33,14 @@ class Gemma_Service extends Chat_Backend {
   // ------------ Setup ------------ //
 
   /// Registers the engine, downloads the model if needed (and allowed), and loads it. Returns true when ready.
-  Future<bool> init() async {
+  /// Safe to call again (a retry button, for example): joins a load that's already running.
+  Future<bool> init() => _loading ??= _load().whenComplete(() { _loading = null; });
+
+  /// True while the model is downloading or loading.
+  bool get isLoading => _loading != null;
+
+  Future<bool> _load() async {
+    if (_isReady) return true;
     try {
       await (_engineSetup ??= FlutterGemma.initialize(
         huggingFaceToken: huggingFaceToken,
@@ -73,8 +80,9 @@ class Gemma_Service extends Chat_Backend {
     downloadProgress.value = 1.0;
   }
 
+  /// Completes when the current load finishes (true when ready).
   @override
-  Future<bool> get ready => _initFuture;
+  Future<bool> get ready => _loading ?? Future<bool>.value(_isReady);
 
   // ------------ Chat ------------ //
 
@@ -189,7 +197,7 @@ class Gemma_Service extends Chat_Backend {
   final ValueNotifier<double> downloadProgress = ValueNotifier<double>(0.0);
   InferenceModel? model;
 
-  late final Future<bool> _initFuture;
+  Future<bool>? _loading;
   Future<void> _queue = Future<void>.value();
   bool _isReady = false;
   static Future<void>? _engineSetup; // FlutterGemma.initialize runs once per app
