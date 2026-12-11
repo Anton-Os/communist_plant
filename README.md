@@ -29,11 +29,17 @@ import 'package:communist_plant/communist_plant.dart';
 | `storage/preference_store.dart` | `Preference_Store` | Typed user preferences/settings in one JSON file | all but web |
 | `storage/memory_store.dart` | `Memory_Store` | Facts learned about the user, keyword recall, prompt summaries | all but web |
 | `storage/notes_store.dart` | `Notes_Store`, `Note` | Notes, journal, mood check-ins and to-dos with #tags and search | all but web |
-| `services/text/intent_parser.dart` | `Intent_Parser` | Offline "note: ...", "remind me to ... at 7pm every weekday", "quiz me on ...", "any news about ..." | all |
+| `services/text/intent_parser.dart` | `Intent_Parser` | Offline "note: ...", "remind me to ... at 7pm every weekday", "quiz me on ...", "any news about ...", "look up ..." | all |
 | `services/text/safety_screen.dart` | `Safety_Screen` | Conservative distress/crisis keyword screen and crisis-line text | all |
 | `services/text/text_search.dart` | `Text_Search` | Keyword scoring and ranking used by the stores | all |
-| `services/news_service.dart` | `News_Service` | Headlines from public RSS/Atom feeds, by topic, cached | all |
+| `services/web_search_service.dart` | `Web_Search_Service`, `Web_Result`, `Web_Answer` | Looks things up online (DuckDuckGo, Wikipedia, Google News; optional Brave / SearXNG), reads pages, answers questions with cited links, news by topic | all |
+| `services/banter_service.dart` | `Banter_Service`, `Banter_Agent` | Two or more agents on one model talking to each other until paused, each with private knowledge | all |
+| `services/text/rich_text_format.dart` | `Rich_Text_Format`, `Rich_Block`, `Rich_Span` | Parses the light Markdown models write (bullets, **bold**, links...), plain/condensed versions | all |
 | `services/vision/object_spotter.dart` | `Object_Spotter` | Everyday concepts (toothbrush, healthy food, workspace, smile...) in camera frames | Android, iOS |
+| `multiplayer/multiplayer_server.dart` | `Multiplayer_Server` | WebSocket lobby server: 6-character codes, relayed positions/state, chat, host hand-over | all but web |
+| `multiplayer/multiplayer_client.dart` | `Multiplayer_Client` | Create or join a lobby, send state and chat, live events | all but web |
+| `multiplayer/lobby_beacon.dart` | `Lobby_Beacon`, `Lobby_Advert` | Finds lobbies on the same Wi-Fi (UDP broadcast, best effort), lists this device's LAN addresses | all but web |
+| `multiplayer/multiplayer_protocol.dart` | `Player_Info`, `Session_Info`, `Chat_Line`, `Message_Type` | The JSON messages, session codes and server addresses | all |
 
 ## Conversations
 
@@ -63,6 +69,56 @@ Messages with `images` only go to backends whose `supportsImages` is true (Gemin
 
 `Gemma_Service` downloads its model on first use (`autoInstall: true`); show `downloadProgress` while it runs.
 flutter_gemma 1.x only runs models through an engine package, so `flutter_gemma_litertlm` is included and registered for `.litertlm` models.
+
+## Looking things up online
+
+```dart
+websearch_service = Web_Search_Service(); // DuckDuckGo + Wikipedia + Instant Answers, no keys
+// optional: websearch_service!.providers.add(Brave_Search_Provider('KEY')); or SearXNG_Provider('http://10.0.0.92:8888')
+
+final List<Web_Result> hits = await websearch_service!.search('tallest building in Chicago');
+final List<Web_Result> stories = await websearch_service!.news(topics: ['space', 'tech']); // or news() for top headlines
+
+// Searches, reads the best pages, and has a model answer in its own voice with Markdown links to its sources
+// (links to anything that isn't a source are removed). Without a model, the answer is the top results.
+final Web_Answer answer = await websearch_service!.answer('Who won the game last night?',
+    model: dialogue_service, system: 'You are a cheerful companion.', news: true, maxWords: 80);
+print(answer.text);    // "The **Bears** won 24-17 ([ESPN](https://...)) ..."
+print(answer.sources); // the pages it used
+
+final String? query = Intent_Parser.parseSearchQuery('look up how tall the Willis Tower is'); // "how tall the Willis Tower is"
+final bool timely = Intent_Parser.isTimelyQuestion("what's the weather today?");          // true: worth a lookup
+```
+
+## Agents talking to each other
+
+```dart
+banter_service = Banter_Service(dialogue_service!, // everyone shares one model; turns run one at a time
+  agents: [
+    Banter_Agent(id: 'ghost', name: 'the Ghost', persona: 'A spooky, forgetful-proof ghost.', knowledge: '- Flossed 12 days in a row'),
+    Banter_Agent(id: 'angel', name: 'the Angel', persona: 'A warm, encouraging angel.'),
+  ],
+  topic: 'what the user has been up to',
+  pacing: (line) => Duration(seconds: 3 + line.text.length ~/ 20), // time to read each line
+);
+banter_service!.lines.listen((line) => print('${line.name}: ${line.text}'));
+banter_service!.thinking.listen((agent) => showThoughtBubble(agent)); // who's waiting on the model
+banter_service!.start();
+banter_service!.pause();  // e.g. when the user is back: a line still being written is dropped
+banter_service!.resume();
+```
+
+Each agent sees its own lines as the assistant and the others' as "Name: line", plus its private `knowledge`.
+Someone addressed by name answers next, otherwise whoever has been quiet longest. `maxTurns` pauses on its own.
+
+## Formatting replies
+
+```dart
+final blocks = Rich_Text_Format.parse(reply);     // paragraphs, bullets, numbered items, headings, quotes
+for (final block in blocks) for (final span in block.spans) print('${span.text} bold=${span.bold} link=${span.link}');
+Rich_Text_Format.toPlain(reply);                  // for text-to-speech
+Rich_Text_Format.condense(reply, maxChars: 120);  // one short line for a small bubble
+```
 
 ## Recognizing images
 
@@ -167,6 +223,54 @@ await notification_service!.cancel(id);
 Scheduled notifications are kept by the OS, so they fire when the app is closed. These are local notifications;
 messages sent from a server would need Firebase Cloud Messaging.
 
+## Multiplayer lobbies
+
+Friends play together in sessions ("lobbies") on a small WebSocket server. The server is pure Dart, so it runs either
+on a PC or home server on the same network, or inside the app on the host's phone:
+
+```bash
+dart run communist_plant:multiplayer_server --port 8787          # on a PC / home server (Ctrl+C stops it)
+dart compile exe bin/multiplayer_server.dart -o lobby_server   # or as a standalone binary
+```
+
+```dart
+// Host on this phone (friends on the same Wi-Fi connect to its address), or use '10.0.0.92:8787' for a home server.
+multiplayer_server = Multiplayer_Server();
+final int port = await multiplayer_server!.start();
+final String here = '${(await Lobby_Beacon.localAddresses()).first}:$port';
+
+multiplayer_client = Multiplayer_Client();
+multiplayer_client!.events.listen((Multiplayer_Event e) {
+  switch (e.kind) {
+    case Multiplayer_Event_Kind.joined: print('${e.player!.name} came in');
+    case Multiplayer_Event_Kind.state: moveRemoteAvatar(e.playerId!, e.state!); // whatever your app sends
+    case Multiplayer_Event_Kind.chat: print('${e.chat!.name}: ${e.chat!.text}');
+    case Multiplayer_Event_Kind.disconnected: print(e.message); // lost connection, kicked, or the lobby closed
+    default: break;
+  }
+});
+final Session_Info lobby = await multiplayer_client!.create(here, Player_Info(name: 'Sam', look: {'avatar': 'Boy'}));
+print('Invite code: ${lobby.code}');   // a friend: await client.join(here, 'K7M2QX', Player_Info(name: 'Alex'))
+multiplayer_client!.sendState({'x': 4.5, 'y': 7.2, 'pose': 'RWalk'}); // relayed to everyone else
+multiplayer_client!.chat('hi!');
+await multiplayer_client!.leave();
+
+// Nearby lobbies without typing an address (UDP broadcast on port 8788; best effort):
+lobby_beacon = Lobby_Beacon(app: 'my_app');
+await lobby_beacon!.advertise(Lobby_Advert(code: lobby.code, hostName: 'Sam', port: port));
+lobby_beacon!.discover().listen((List<Lobby_Advert> nearby) => print(nearby.map((l) => l.serverAddress)));
+```
+
+* Codes are 6 characters without look-alikes (no I, O, 0 or 1) and are typed case-insensitively.
+* `Player_Info.look` and the `state` you send are yours to define; the server just relays them. Newcomers get
+  everyone's last state when they join, and when the host leaves, whoever has been there longest takes over.
+* The host can `start(activity)` (everyone gets a `started` event) and `kick(playerId)`; anyone can `setReady`.
+* Limits: 8 players per lobby by default (`maxPlayers`), 280-character chat lines, 30 state updates a second per player.
+* Plain `ws://` on a local network; for anything over the internet put the server behind TLS (`wss://`) and add your own
+  sign-in. Sessions live in memory only.
+* Android needs the INTERNET permission. iOS asks for local network access (`NSLocalNetworkUsageDescription`);
+  `Lobby_Beacon` broadcasts on iOS need Apple's multicast entitlement, so always offer joining by code too.
+
 ## App setup
 
 **Android** (`android/app/build.gradle.kts`): minSdk 26 (ML Kit), compileSdk 36 or higher, and core library desugaring
@@ -220,11 +324,14 @@ for the microphone and `NSMotionUsageDescription` for orientation (sensors_plus 
 **Android build**: sensors_plus 7.x declares Android Gradle Plugin 8.12.1+ (Gradle 8.13+, Kotlin 2.2.0). `record` is kept on
 6.x because 7.x requires AGP 9.
 
+**Windows build**: geolocator must stay on 10.x or newer. geolocator 9.x resolves geolocator_windows 0.1.x, which fails to
+compile with Visual Studio 2026 (it passes the deprecated `/await` flag under `/WX`).
+
 **Firebase**: call `Firebase.initializeApp(options: ...)` in the app before creating `Firebase_AI_Service`.
 
 **Secrets**: pass Hugging Face tokens and API keys in from configuration (for example `--dart-define`), never as constants in source.
 
 ## Tests
 
-`flutter test` runs the offline tests. The Ollama test runs against a real server:
+`flutter test` runs the offline tests (`test/multiplayer_test.dart` starts a real lobby server on a free local port). The Ollama test runs against a real server:
 `flutter test test/service_network_test.dart --dart-define=OLLAMA_URL=http://10.0.0.92:11434`.

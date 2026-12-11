@@ -13,7 +13,6 @@ import 'package:communist_plant/services/gemma_service.dart';
 import 'package:communist_plant/services/vision/image_recognizer.dart';
 import 'package:communist_plant/services/vision/object_spotter.dart';
 import 'package:communist_plant/services/mlkit_vision.dart';
-import 'package:communist_plant/services/neural_tts.dart';
 import 'package:communist_plant/services/ollama_service.dart';
 import 'package:communist_plant/services/smart_reply_service.dart';
 import 'package:communist_plant/storage/file_storage.dart';
@@ -47,7 +46,6 @@ export 'package:communist_plant/services/gemma_service.dart';
 export 'package:communist_plant/services/vision/image_recognizer.dart';
 export 'package:communist_plant/services/vision/object_spotter.dart';
 export 'package:communist_plant/services/mlkit_vision.dart';
-export 'package:communist_plant/services/neural_tts.dart';
 export 'package:communist_plant/services/ollama_service.dart';
 export 'package:communist_plant/services/smart_reply_service.dart';
 export 'package:communist_plant/storage/file_storage.dart';
@@ -68,7 +66,6 @@ Firebase_AI_Service? fire_service = null;
 Gemma_Service? gemma_service = null;
 Smart_Reply_Service? smart_reply = null;
 Dialogue_Service? dialogue_service = null; // routes chat through the backends above, in order
-Neural_TTS? tts_service = null;
 Web_Search_Service? websearch_service = null; // looks things up online and answers from what it finds
 Banter_Service? banter_service = null; // agents chatting with each other through one model, until paused
 

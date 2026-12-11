@@ -1,6 +1,6 @@
 name: communist_plant
 description: "A project containing everything for AI, sensors (such as camera), and persistent storage features"
-version: 0.4.0
+version: 0.4.1
 homepage:
 
 environment:
@@ -16,7 +16,7 @@ dependencies:
   # photogrammetry: ^0.0.4
   sensors_plus: ^7.1.1 # accelerometer / magnetometer for Orientation_Sensor (7.x declares AGP >= 8.12.1)
   record: ^6.2.1 # microphone PCM streaming for Microphone_Sensor (7.x needs AGP 9, the apps are on AGP 8)
-  geolocator: ^9.0.0 # location for sunrise/sunset in circadian_tracker (9.x matches the version other plugins already pull in)
+  geolocator: ^14.0.0 # location for sunrise/sunset in circadian_tracker (9.x pulled geolocator_windows 0.1.x, whose `/await` flag fails on current MSVC; 14.x uses `/await:strict`)
   native_camera_view: ^0.0.17+1
   # audio_io: ^0.3.2 # new api
   # flutter_mediapipe: ^0.0.7
@@ -43,7 +43,7 @@ dependencies:
   # flutter_onnxruntime: ^1.8.3
   flutter_gemma: ^1.0.0 # on-device LLM (Gemma_Service)
   flutter_gemma_litertlm: ^1.0.0 # LiteRT-LM engine for .litertlm models, required by flutter_gemma 1.x
-  neural_tts: ^0.4.0 # for text-to-speech
+  # neural_tts: ^0.4.0 # for text-to-speech
   # ML Kit (on-device vision + smart reply), the individual packages instead of the google_ml_kit bundle
   google_mlkit_image_labeling: ^0.16.1
   google_mlkit_object_detection: ^0.17.1

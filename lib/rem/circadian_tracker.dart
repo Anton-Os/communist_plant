@@ -147,13 +147,7 @@ class Circadian_Tracker {
       }
 
       Position? position;
-      try {
-        // geolocator 9.x API: accuracy and timeout are passed directly
-        position = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.low, timeLimit: timeout);
-      } catch (e) {
-        print('Circadian_Tracker: current position unavailable ($e), trying last known position');
-        try { position = await Geolocator.getLastKnownPosition(); } catch (_) {} // not available on web
-      }
+      try { position = await Geolocator.getLastKnownPosition(); } catch (_) {} // not available on web
       if (position == null) return false;
 
       setLocation(position.latitude, position.longitude);
