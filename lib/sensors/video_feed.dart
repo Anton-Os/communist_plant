@@ -113,7 +113,7 @@ enum VIDEO_Kind { Camera, Desktop, Pattern }
 
 /// Something a Video_Feed can open: a phone camera, a desktop webcam (by its ffmpeg input name) or the test pattern.
 class Video_Device {
-  const Video_Device(this.name, this.kind, { this.input = '', this.isFront = false });
+  const Video_Device(this.name, this.kind, { this.input = '', this.isFront = true });
 
   final String name;
   final VIDEO_Kind kind;

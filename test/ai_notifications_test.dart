@@ -10,7 +10,6 @@ import 'package:communist_plant/services/text/dialogue.dart';
 import 'package:communist_plant/services/vision/image_input.dart';
 import 'package:communist_plant/services/notification_service.dart';
 import 'package:communist_plant/services/ollama_service.dart';
-import 'package:communist_plant/services/firebase_ai_service.dart';
 
 /// A scripted backend for testing routing.
 class Fake_Backend extends Chat_Backend {
