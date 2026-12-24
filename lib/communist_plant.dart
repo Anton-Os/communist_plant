@@ -8,6 +8,7 @@ import 'package:communist_plant/rem/screen_size.dart';
 import 'package:communist_plant/sensors/camera_sensor.dart';
 import 'package:communist_plant/sensors/microphone_sensor.dart';
 import 'package:communist_plant/sensors/orientation_sensor.dart';
+import 'package:communist_plant/sensors/video_feed.dart';
 import 'package:communist_plant/services/firebase_ai_service.dart';
 import 'package:communist_plant/services/gemma_service.dart';
 import 'package:communist_plant/services/vision/image_recognizer.dart';
@@ -41,6 +42,7 @@ export 'package:communist_plant/rem/screen_size.dart';
 export 'package:communist_plant/sensors/camera_sensor.dart';
 export 'package:communist_plant/sensors/microphone_sensor.dart';
 export 'package:communist_plant/sensors/orientation_sensor.dart';
+export 'package:communist_plant/sensors/video_feed.dart';
 export 'package:communist_plant/services/firebase_ai_service.dart';
 export 'package:communist_plant/services/gemma_service.dart';
 export 'package:communist_plant/services/vision/image_recognizer.dart';
@@ -62,7 +64,7 @@ export 'package:communist_plant/services/multiplayer/lobby_beacon.dart';
 // ------------ Services Section ------------ //
 
 Ollama_Service? olm_service = null;
-Firebase_AI_Service? fire_service = null;
+// Firebase_AI_Service? fire_service = null;
 Gemma_Service? gemma_service = null;
 Smart_Reply_Service? smart_reply = null;
 Dialogue_Service? dialogue_service = null; // routes chat through the backends above, in order
@@ -91,6 +93,7 @@ Notes_Store? notes = null; // notes, journal, mood check-ins
 Camera_Sensor? camera_sensor = null;
 Orientation_Sensor? orientation_sensor = null; // pitch / roll / posture / shakes (accelerometer), optional compass
 Microphone_Sensor? microphone_sensor = null; // live 16-bit PCM audio stream, levels, voice activity
+Video_Feed? video_feed = null; // live RGBA frames: a phone camera, a desktop webcam through ffmpeg, or the test pattern
 
 // ------------ Multiplayer Section ------------ //
 

@@ -22,6 +22,7 @@ import 'package:communist_plant/communist_plant.dart';
 | `sensors/camera_sensor.dart` | `Camera_Sensor` | Camera preview and frames | Android, iOS |
 | `sensors/orientation_sensor.dart` | `Orientation_Sensor` | Pitch, roll, tilt, posture, g-force, shakes, optional compass heading | Android, iOS, web |
 | `sensors/microphone_sensor.dart` | `Microphone_Sensor` | Live 16-bit PCM audio stream, dBFS levels, voice activity, WAV clips | Android, iOS, macOS, Windows, Linux, web |
+| `sensors/video_feed.dart` | `Video_Feed`, `Video_Frame` | Live RGBA video: phone cameras, desktop webcams (through ffmpeg), an animated test pattern | Android, iOS, Windows, macOS, Linux |
 | `storage/file_storage.dart` | `File_Storage` | JSON documents and record lists on disk | all but web |
 | `rem/circadian_tracker.dart` | `Circadian_Tracker` | Sunrise/sunset, date helpers, the user's rest phases (wake/sleep) | all |
 | `rem/sleep_schedule.dart` | `Sleep_Schedule`, `Clock_Time`, `Rest_Phase` | Wake/bed times, phases of the user's day, schedule learned from activity | all |
@@ -68,7 +69,7 @@ Backends never throw from `reply`: they return null, and `Dialogue_Service` move
 Messages with `images` only go to backends whose `supportsImages` is true (Gemini, vision models on Ollama, Gemma with `supportImage: true`).
 
 `Gemma_Service` downloads its model on first use (`autoInstall: true`); show `downloadProgress` while it runs.
-flutter_gemma 1.x only runs models through an engine package, so `flutter_gemma_litertlm` is included and registered for `.litertlm` models.
+`flutter_edge_ai` only runs models through an engine package, so `flutter_edge_ai_litertlm` is included and registered for `.litertlm` models.
 
 ## Looking things up online
 
@@ -205,6 +206,38 @@ await File(path).writeAsBytes(clip!.toWav());
 Only one thing can use the microphone at a time, so stop `Microphone_Sensor` before `speech_to_text` listens (and the
 other way round). The shake detector, voice-activity detector, PCM/WAV helpers and orientation math (`Orientation_Sensor.compute`,
 `headingOf`, `postureOf`) are pure Dart and unit-tested.
+
+`Orientation_Reading.gravity` is the unit vector things fall along in device axes ((0, 0, -1) lying flat face up), for
+games where tilting the device tilts the world.
+
+## Live video
+
+```dart
+final List<Video_Device> devices = await Video_Feed.listDevices(); // cameras or webcams, then the test pattern
+video_feed = Video_Feed.open(devices.first, maxWidth: 640);
+// a phone camera only runs while its preview is on screen: put this widget somewhere (a small corner tile is enough)
+final Widget? preview = video_feed!.buildPreview();
+if (await video_feed!.start()) {
+  video_feed!.frames.listen((Video_Frame frame) {
+    final Uint32List argb = frame.toArgb(mirror: frame.isMirrored); // or frame.rgba, rows top to bottom
+    print('${frame.width}x${frame.height} at ${video_feed!.framesPerSecond.toStringAsFixed(1)} fps');
+  });
+} else {
+  print(video_feed!.status); // why it couldn't start
+}
+await video_feed!.dispose();
+```
+
+- **Phones** (`Camera_Video_Feed`): wraps `Camera_Sensor`. Frames are still captures decoded to RGBA, so expect a few to a
+  dozen frames a second depending on the phone; a capture that is still running skips the next tick.
+- **Desktops** (`Ffmpeg_Video_Feed`): webcams through an `ffmpeg` executable on the PATH (or pass its path): DirectShow on
+  Windows, AVFoundation on macOS (screens are listed too), Video4Linux2 on Linux. ffmpeg scales and letterboxes the camera
+  to the size you ask for (640 x 360 by default) and streams raw RGBA into the app. Without ffmpeg `listDevices` simply
+  returns no webcams. A sandboxed macOS app can't start other programs, and macOS asks for camera access for the app.
+- **Test pattern** (`Pattern_Video_Feed`): color bars, a gray ramp, a bouncing ball and a pulsing ring drawn in Dart.
+
+The device-list parsers, the raw frame assembler, frame conversions (`toArgb`, `scaledTo`, `average`) and the frame-rate
+meter are pure Dart and unit-tested.
 
 ## Notifications
 

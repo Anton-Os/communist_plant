@@ -63,6 +63,18 @@ void main() {
       expect(Orientation_Sensor.headingOf(0, g, 0, -20, -40, 0), nearAngle(90));  // camera faces east
     });
 
+    test('gravity points the way things fall', () {
+      final flat = Orientation_Sensor.compute(0, 0, g).gravity;
+      expect(flat.x, closeTo(0, 1e-9));
+      expect(flat.z, closeTo(-1, 1e-9));
+      final upright = Orientation_Sensor.compute(0, g, 0).gravity;
+      expect(upright.y, closeTo(-1, 1e-9));
+      final tilted = Orientation_Sensor.compute(3, 4, 0).gravity;
+      expect(tilted.x, closeTo(-0.6, 1e-9));
+      expect(tilted.y, closeTo(-0.8, 1e-9));
+      expect(Orientation_Sensor.compute(0, 0, 0).gravity.z, 0.0); // free fall
+    });
+
     test('no heading without a usable field or gravity', () {
       expect(Orientation_Sensor.headingOf(0, 0, 0, 0, 20, -40), isNull);
       expect(Orientation_Sensor.headingOf(0, 0, g, 0, 0, -40), isNull); // field parallel to gravity
@@ -147,6 +159,94 @@ void main() {
       expect(String.fromCharCodes(wav.sublist(36, 40)), 'data');
       expect(h.getUint32(40, Endian.little), 32000);
       expect(wav.length, 44 + 32000);
+    });
+  });
+
+  group('Video feeds', () {
+    test('DirectShow device lists, current and older ffmpeg', () {
+      const current = '[dshow @ 01] "Integrated Camera" (video)\n'
+          '[dshow @ 01]   Alternative name "@device_pnp_usb"\n'
+          '[dshow @ 01] "OBS Virtual Camera" (none)\n'
+          '[dshow @ 01] "Microphone Array (Realtek(R) Audio)" (audio)\n'
+          '[dshow @ 01] "Logi C920" (video)';
+      expect(Ffmpeg_Video_Feed.parseDshowDevices(current), <String>['Integrated Camera', 'Logi C920']);
+      const older = '[dshow @ 01] DirectShow video devices (some may be both video and audio devices)\n'
+          '[dshow @ 01]  "USB2.0 HD UVC WebCam"\n'
+          '[dshow @ 01]     Alternative name "@device_pnp_x"\n'
+          '[dshow @ 01] DirectShow audio devices\n'
+          '[dshow @ 01]  "Microphone (Realtek)"';
+      expect(Ffmpeg_Video_Feed.parseDshowDevices(older), <String>['USB2.0 HD UVC WebCam']);
+    });
+
+    test('AVFoundation device lists keep their indices', () {
+      const log = '[AVFoundation indev @ 0x7f8] AVFoundation video devices:\n'
+          '[AVFoundation indev @ 0x7f8] [0] FaceTime HD Camera\n'
+          '[AVFoundation indev @ 0x7f8] [1] Capture screen 0\n'
+          '[AVFoundation indev @ 0x7f8] AVFoundation audio devices:\n'
+          '[AVFoundation indev @ 0x7f8] [0] MacBook Pro Microphone';
+      final devices = Ffmpeg_Video_Feed.parseAvfoundationDevices(log);
+      expect(devices.length, 2);
+      expect(devices.first.$1, 0);
+      expect(devices.first.$2, 'FaceTime HD Camera');
+    });
+
+    test('ffmpeg arguments open the camera and write raw RGBA', () {
+      const cam = Video_Device('Logi C920', VIDEO_Kind.Desktop, input: 'Logi C920');
+      final args = Ffmpeg_Video_Feed.argumentsFor(cam, os: 'windows', width: 320, height: 180, fps: 15);
+      expect(args, containsAllInOrder(<String>['-f', 'dshow', '-i', 'video=Logi C920', '-pix_fmt', 'rgba', '-f', 'rawvideo', 'pipe:1']));
+      expect(Ffmpeg_Video_Feed.argumentsFor(const Video_Device('cam', VIDEO_Kind.Desktop, input: '/dev/video0'), os: 'linux'), contains('/dev/video0'));
+      expect(Ffmpeg_Video_Feed.argumentsFor(const Video_Device('cam', VIDEO_Kind.Desktop, input: '0'), os: 'macos'), contains('0:none'));
+    });
+
+    test('raw video is cut into whole frames', () {
+      final assembler = Raw_Frame_Assembler(10);
+      expect(assembler.add(List<int>.generate(7, (i) => i)), isEmpty);
+      expect(assembler.pending, 7);
+      final frames = assembler.add(List<int>.generate(15, (i) => 7 + i));
+      expect(frames.length, 2);
+      expect(frames[0], List<int>.generate(10, (i) => i));
+      expect(frames[1].first, 10);
+      expect(assembler.pending, 2);
+    });
+
+    test('frames convert, mirror, scale and average', () {
+      final rgba = Pattern_Video_Feed.render(1.0, 64, 36);
+      expect(rgba.length, 64 * 36 * 4);
+      final frame = Video_Frame(width: 64, height: 36, rgba: rgba);
+      expect(frame.isValid, isTrue);
+      expect(frame.aspect, closeTo(16 / 9, 1e-9));
+      final argb = frame.toArgb();
+      expect(argb[0], 0xFF000000 | (rgba[0] << 16) | (rgba[1] << 8) | rgba[2]);
+      expect(frame.toArgb(mirror: true)[63], argb[0]);
+      final small = frame.scaledTo(16);
+      expect(small.width, 16);
+      expect(small.height, 9);
+      expect(frame.scaledTo(100), same(frame));
+      final avg = frame.average();
+      expect(avg.r, inInclusiveRange(0.0, 1.0));
+    });
+
+    test('frame rate over a sliding window', () {
+      final meter = Frame_Rate_Meter();
+      final t0 = DateTime(2026);
+      for (int i = 0; i < 31; i++) meter.add(t0.add(Duration(milliseconds: i * 40)));
+      expect(meter.framesPerSecond, closeTo(25.0, 0.01));
+    });
+
+    test('the test pattern feed delivers frames', () async {
+      final feed = Pattern_Video_Feed(width: 32, height: 18, fps: 50);
+      final first = feed.frames.first;
+      expect(await feed.start(), isTrue);
+      final frame = await first.timeout(const Duration(seconds: 2));
+      expect(frame.width, 32);
+      expect(feed.latest, isNotNull);
+      await feed.dispose();
+      expect(feed.isRunning, isFalse);
+    });
+
+    test('opening a device picks its feed', () {
+      expect(Video_Feed.open(Video_Device.pattern), isA<Pattern_Video_Feed>());
+      expect(Video_Feed.open(const Video_Device('cam', VIDEO_Kind.Desktop, input: '/dev/video0')), isA<Ffmpeg_Video_Feed>());
     });
   });
 }

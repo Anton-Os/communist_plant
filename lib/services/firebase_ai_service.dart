@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:firebase_ai/firebase_ai.dart';
-import 'package:firebase_core/firebase_core.dart';
+// import 'package:firebase_ai/firebase_ai.dart';
+// import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/widgets.dart' show Image;
 
 import 'package:communist_plant/services/text/chat.dart';
@@ -12,7 +12,7 @@ import 'package:communist_plant/services/vision/image_input.dart';
 ///
 /// The app must call `Firebase.initializeApp(...)` with its own options before using this service.
 /// Uses the Vertex AI backend by default; pass `useVertexAI: false` for the Gemini Developer API.
-class Firebase_AI_Service extends Chat_Backend {
+/* class Firebase_AI_Service extends Chat_Backend {
   Firebase_AI_Service({
     String modelName = 'gemini-2.5-flash',
     this.imageModelName = 'imagen-4.0-fast-generate-001',
@@ -150,4 +150,4 @@ class Firebase_AI_Service extends Chat_Backend {
   String _modelName;
   final Map<String, GenerativeModel> _models = <String, GenerativeModel>{};
   ImagenModel? _imagen;
-}
+} */

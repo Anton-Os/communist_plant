@@ -2,17 +2,20 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
-import 'package:flutter_gemma/flutter_gemma.dart';
-import 'package:flutter_gemma_litertlm/flutter_gemma_litertlm.dart';
+import 'package:flutter_edge_ai/flutter_edge_ai.dart';
+import 'package:flutter_edge_ai_litertlm/flutter_edge_ai_litertlm.dart';
 
 import 'package:communist_plant/services/text/chat.dart';
 
-/// On-device language model (Gemma 4 by default) through `flutter_gemma`, running offline once downloaded.
+export 'package:flutter_edge_ai/flutter_edge_ai.dart'
+    show InferenceModel, ModelType, PreferredBackend;
+
+/// On-device language model (Gemma 4 by default) through `flutter_edge_ai`, running offline once downloaded.
 ///
 /// The model file (about 2.5 GB for Gemma 4 E2B) downloads on first use when [autoInstall] is true; watch
 /// [downloadProgress] to show it. Only `.litertlm` models are supported (the LiteRT-LM engine is registered here);
-/// `.task` models would also need the `flutter_gemma_mediapipe` package.
-/// Requests run one at a time, because the model keeps a single conversation session.
+/// `.task` models would also need the `flutter_edge_ai_mediapipe` package.
+/// Requests run one at a time, because on-device inference is serialized on the loaded model.
 class Gemma_Service extends Chat_Backend {
   Gemma_Service({
     this.modelUrl = defaultModelUrl,
@@ -39,27 +42,33 @@ class Gemma_Service extends Chat_Backend {
   /// True while the model is downloading or loading.
   bool get isLoading => _loading != null;
 
+  Future<void> _ensureInitialized() => _engineSetup ??= FlutterEdgeAi.initialize(
+        huggingFaceToken: huggingFaceToken,
+        inferenceEngines: const <InferenceEngineProvider>[ LiteRtLmEngine() ],
+      ).catchError((Object e, StackTrace st) {
+        _engineSetup = null;
+        Error.throwWithStackTrace(e, st);
+      });
+
   Future<bool> _load() async {
     if (_isReady) return true;
     try {
-      await (_engineSetup ??= FlutterGemma.initialize(
-        huggingFaceToken: huggingFaceToken,
-        inferenceEngines: const [ LiteRtLmEngine() ],
-      ));
+      await _ensureInitialized();
 
-      final bool installed = await FlutterGemma.isModelInstalled(modelFileName);
+      final bool installed = await FlutterEdgeAi.isModelInstalled(modelFileName);
       if (!installed && !autoInstall) {
         print('Gemma_Service: $modelFileName is not installed, call install() to download it');
         return false;
       }
       await install(); // already installed: just makes it the active model
-      model = await FlutterGemma.getActiveModel(
+      model = await FlutterEdgeAi.getActiveModel(
         maxTokens: maxTokens,
         preferredBackend: preferredBackend,
         supportImage: supportImage,
       );
       _isReady = true;
-      print('Gemma_Service: $modelFileName loaded');
+      final PreferredBackend? backend = model!.activeBackend;
+      print('Gemma_Service: $modelFileName loaded${backend != null ? ' (${backend.name})' : ''}');
     } catch (e) {
       print('Gemma_Service: setup failed: $e');
       _isReady = false;
@@ -70,7 +79,8 @@ class Gemma_Service extends Chat_Backend {
   /// Downloads the model (skipped when already installed) and makes it the active model.
   /// Progress goes to [downloadProgress], from 0.0 to 1.0.
   Future<void> install() async {
-    await FlutterGemma.installModel(modelType: modelType, fileType: ModelFileType.litertlm)
+    await _ensureInitialized();
+    await FlutterEdgeAi.installModel(modelType: modelType, fileType: ModelFileType.litertlm)
         .fromNetwork(modelUrl, token: huggingFaceToken)
         .withProgress((int percent) {
           downloadProgress.value = percent / 100.0;
@@ -124,6 +134,8 @@ class Gemma_Service extends Chat_Backend {
       }
       final String rest = filter.flush();
       if (rest.isNotEmpty) yield rest;
+    } catch (e) {
+      print('Gemma_Service: stream generation failed: $e');
     } finally {
       try { await chat?.close(); } catch (_) {}
       done.complete();
@@ -136,7 +148,7 @@ class Gemma_Service extends Chat_Backend {
       if (system != null && system.trim().isNotEmpty) system.trim(),
       for (final Chat_Message m in history) if (m.role == Chat_Role.system && m.text.trim().isNotEmpty) m.text.trim(),
     ].join('\n');
-    final InferenceChat chat = await model!.createChat(
+    final InferenceChat chat = await model!.openChat(
       temperature: temperature,
       supportImage: supportImage,
       modelType: modelType,
@@ -173,14 +185,18 @@ class Gemma_Service extends Chat_Backend {
   @override
   bool get supportsImages => supportImage;
 
-  /// The file name flutter_gemma stores the model under.
+  /// The backend the runtime actually loaded on (reflects GPU -> CPU fallback), or null before load.
+  PreferredBackend? get activeBackend => model?.activeBackend;
+
+  /// The file name flutter_edge_ai stores the model under.
   String get modelFileName => Uri.parse(modelUrl).pathSegments.last;
 
   @override
   Future<void> dispose() async {
     _isReady = false;
-    await model?.close();
+    final InferenceModel? active = model;
     model = null;
+    await active?.close();
   }
 
   final String modelUrl;
@@ -200,5 +216,5 @@ class Gemma_Service extends Chat_Backend {
   Future<bool>? _loading;
   Future<void> _queue = Future<void>.value();
   bool _isReady = false;
-  static Future<void>? _engineSetup; // FlutterGemma.initialize runs once per app
+  static Future<void>? _engineSetup; // FlutterEdgeAi.initialize runs once per app
 }

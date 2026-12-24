@@ -1,6 +1,6 @@
 name: communist_plant
 description: "A project containing everything for AI, sensors (such as camera), and persistent storage features"
-version: 0.4.1
+version: 0.5.0
 homepage:
 
 environment:
@@ -31,18 +31,18 @@ dependencies:
   # gal: ^2.3.0
   # dio: ^5.4.2+1
   # # # # # AI Packages
-  firebase_ai: ^3.11.0
-  firebase_core: ^4.7.0 # ^2.32.0
-  firebase_auth: ^6.4.0 # ^4.20.0
-  firebase_storage: ^13.3.0 # ^11.7.7
-  firebase_vertexai: ^2.2.0 # ^0.1.1
+  # firebase_ai: ^3.11.0
+  # firebase_core: ^4.7.0 # ^2.32.0
+  # firebase_auth: ^6.4.0 # ^4.20.0
+  # firebase_storage: ^13.3.0 # ^11.7.7
+  # firebase_vertexai: ^2.2.0 # ^0.1.1
   # google_ml_kit: ^0.23.1
   # google_generative_language_api: ^0.2.1
   # rive: ^0.14.11
   ollama_dart: ^4.0.1
   # flutter_onnxruntime: ^1.8.3
-  flutter_gemma: ^1.0.0 # on-device LLM (Gemma_Service)
-  flutter_gemma_litertlm: ^1.0.0 # LiteRT-LM engine for .litertlm models, required by flutter_gemma 1.x
+  flutter_edge_ai: ^2.9.0 # on-device LLM (Gemma_Service; renamed from flutter_gemma)
+  flutter_edge_ai_litertlm: ^1.24.0 # LiteRT-LM engine for .litertlm models (LiteRT-LM 0.20.2+)
   # neural_tts: ^0.4.0 # for text-to-speech
   # ML Kit (on-device vision + smart reply), the individual packages instead of the google_ml_kit bundle
   google_mlkit_image_labeling: ^0.16.1

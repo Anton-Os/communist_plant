@@ -53,6 +53,14 @@ class Orientation_Reading {
   final double? heading;
   final DateTime time;
 
+  /// Unit vector pointing down (the way things fall) in device axes: (0, 0, -1) lying flat face up, (0, -1, 0) held
+  /// upright. Zero in free fall. Handy for games where tilting the device tilts the world's gravity.
+  ({double x, double y, double z}) get gravity {
+    final double norm = math.sqrt(x * x + y * y + z * z);
+    if (norm < 1e-6) return (x: 0.0, y: 0.0, z: 0.0);
+    return (x: -x / norm, y: -y / norm, z: -z / norm);
+  }
+
   bool get isFlat => posture == Device_Posture.faceUp || posture == Device_Posture.faceDown;
   bool get isUpright => posture == Device_Posture.portraitUp || posture == Device_Posture.portraitDown;
   bool get isLandscape => posture == Device_Posture.landscapeLeft || posture == Device_Posture.landscapeRight;
